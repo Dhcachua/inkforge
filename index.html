@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <meta http-equiv="Content-Security-Policy" content="connect-src https://generativelanguage.googleapis.com https://api.openai.com; script-src 'sha256-p45zjoEvL5RqPwMHCoZN8v1jWnWGoASdQBR8IubdRVk='; object-src 'none'; base-uri 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="connect-src https://generativelanguage.googleapis.com https://api.openai.com; script-src 'sha256-c51Rr6zMyUjRZTnexMmI6l3U3S+dXEyLzjq2WonVQfI='; object-src 'none'; base-uri 'none'" />
     <meta name="description" content="InkForge — bộ nhớ cho người viết truyện. Dán đoạn truyện, hệ thống trích nhân vật, sự kiện, bối cảnh; AI chỉ suy luận, người viết xác nhận mới thành chính sử." />
     <link rel="icon" href="data:," />
-    <title>InkForge V0.4 — Memory for Writers</title>
+    <title>InkForge V0.5 — Memory for Writers</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet" />
@@ -328,6 +328,13 @@
         #addCardForm select{flex:1 1 140px}
         .source-item{padding:10px}.overview-cell{padding:10px 8px}
       }
+      .workspace-dock{position:sticky;top:0;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:5px 0 22px;box-shadow:0 4px 18px rgba(37,59,57,.06);padding:6px}
+      .workspace-dock .workspace-nav{position:static;margin:0;border:0;box-shadow:none;padding:0}
+      .story-bar{display:flex;align-items:center;gap:10px;padding:4px 5px 9px;border-bottom:1px solid var(--line);margin-bottom:5px;min-width:0}
+      .story-bar label{font-weight:700;white-space:nowrap;font-size:13px;color:var(--muted)}
+      .story-bar select{width:auto;flex:1 1 180px;min-width:0;max-width:100%;font-weight:650;height:44px;padding:6px 10px}
+      .story-total{color:var(--muted);font-size:12px;white-space:nowrap}
+      @media(max-width:600px){.workspace-dock{margin-bottom:12px;padding:4px}.story-bar{gap:5px;flex-wrap:wrap;padding:4px 3px 6px}.story-bar label{flex-basis:100%;font-size:11px}.story-total{display:none}.story-bar .btn{font-size:12px;padding:6px 9px}.story-bar select{font-size:14px}}
       @media(prefers-reduced-motion:reduce){.card-tile{transition:none}}
 
     </style>
@@ -346,13 +353,15 @@
         </div>
       </header>
 
-      <nav class="workspace-nav" aria-label="Điều hướng InkForge">
+      <div class="workspace-dock">
+        <div class="story-bar"><label for="storySelect">Truyện đang mở</label><select id="storySelect" aria-label="Chọn truyện"></select><span id="storyTotal" class="story-total"></span><button type="button" class="btn small ghost" data-act="rename-story">Đổi tên</button></div>
+        <nav class="workspace-nav" aria-label="Điều hướng InkForge">
         <button id="nav-write" type="button" data-act="view" data-view="write" aria-current="page">Viết</button>
         <button id="nav-review" type="button" data-act="view" data-view="review"><span>Cần xác nhận</span><span id="pendingBadge" class="nav-count">0</span></button>
         <button id="nav-cards" type="button" data-act="view" data-view="cards">Thẻ bộ nhớ</button>
         <button id="nav-ask" type="button" data-act="view" data-view="ask">Hỏi</button>
         <button id="nav-settings" type="button" data-act="view" data-view="settings">Cài đặt</button>
-      </nav>
+      </nav></div>
       <div class="workspace-status" id="workspaceStatus" role="status" hidden></div>
       <main>
         <div class="workspace-view" id="view-write" aria-labelledby="nav-write">
@@ -444,15 +453,15 @@
         <h2 id="h-settings">Dữ liệu &amp; API key</h2>
         <div class="settings-grid">
           <div>
-            <h3>Sao lưu bộ nhớ</h3>
-            <p>Dữ liệu đang lưu trong trình duyệt của máy này. Xuất file JSON để sao lưu hoặc chuyển sang máy khác; nhập lại file đó để khôi phục toàn bộ bộ nhớ.</p>
+            <h3>Quản lý truyện</h3><p>Đang mở: <strong id="storyActiveName"></strong>. Mỗi truyện có bộ nhớ và canon riêng; cấu hình AI dùng chung.</p>
+            <p>Xuất JSON của truyện đang mở để sao lưu. Nhập JSON có thể tạo truyện riêng hoặc thay thế truyện đang mở. Các truyện khác không thay đổi.</p>
             <div class="row">
               <button type="button" class="btn ghost" data-act="export">Xuất JSON</button>
               <label class="btn ghost" for="importFile" style="cursor:pointer">Nhập JSON</label>
               <input type="file" id="importFile" accept=".json,application/json" class="sr-only" />
             </div>
             <div class="row" style="margin-top:12px">
-              <button type="button" class="btn danger" data-act="new-story">Truyện mới (xóa bộ nhớ hiện tại)</button>
+              <button type="button" class="btn danger" data-act="new-story">+ Tạo truyện khác</button><button type="button" class="btn ghost" data-act="rename-story">Đổi tên</button><button type="button" class="btn danger" id="deleteStory" data-act="delete-story">Xóa truyện đang mở</button>
             </div>
           </div>
           <div>
@@ -589,26 +598,139 @@
         };
       }
 
+      var LIBRARY_KEY="inkforge-story-library-v1", library=null, diskSnapshot=null, storageLocked=false, draftTimer=null;
+      function validMemory(m){
+        return !!m && Array.isArray(m.passages) && Array.isArray(m.entities)
+          && m.passages.every(function(p){return p && typeof p.id==="string" && typeof p.text==="string" && typeof p.title==="string";})
+          && m.entities.every(function(e){return e && typeof e.id==="string" && typeof e.name==="string" && Array.isArray(e.details) && Array.isArray(e.passageIds) && e.details.every(function(d){return d && typeof d.id==="string" && typeof d.text==="string";});})
+          && (!m.archivedPassages||Array.isArray(m.archivedPassages)) && (!m.aiQuarantine||Array.isArray(m.aiQuarantine));
+      }
+      function validLibrary(l){
+        return l && l.version===1 && Array.isArray(l.stories) && l.stories.length>0 &&
+          new Set(l.stories.map(function(p){return p&&p.id;})).size===l.stories.length &&
+          l.stories.every(function(p){return p&&typeof p.id==="string"&&typeof p.name==="string"&&validMemory(p.memory);}) &&
+          !!byId(l.stories,l.activeId);
+      }
+      function newProject(name,memory,draft){
+        return {id:uid(),name:name,createdAt:Date.now(),memory:memory||emptyStory(),draft:draft||{title:"",text:"",reanalysisId:null}};
+      }
+      function activeProject(){return byId(library.stories,library.activeId);}
+      function writeLibrary(next){
+        if(storageLocked)throw Error("Bộ nhớ bị lỗi hoặc không khả dụng. Không ghi đè dữ liệu cũ; hãy xuất JSON nếu cần.");
+        if(localStorage.getItem(LIBRARY_KEY)!==diskSnapshot)throw Error("Thư viện đã thay đổi ở cửa sổ khác. Hãy sao lưu nội dung đang nhập và tải lại trang.");
+        var raw=JSON.stringify(next);
+        localStorage.setItem(LIBRARY_KEY,raw);
+        diskSnapshot=raw;library=next;
+      }
       function load(){
+        var legacy=null;
         try{
-          var raw = localStorage.getItem(STORE_KEY);
-          if(raw){
-            var parsed = JSON.parse(raw);
-            if(parsed && Array.isArray(parsed.passages) && Array.isArray(parsed.entities)){ state = parsed; return; }
+          diskSnapshot=localStorage.getItem(LIBRARY_KEY);
+          if(diskSnapshot!==null){
+            var parsed=JSON.parse(diskSnapshot);
+            if(!validLibrary(parsed))throw Error("Thư viện không hợp lệ");
+            library=parsed;state=activeProject().memory;return;
           }
-        }catch(e){ /* dữ liệu hỏng -> nạp mẫu */ }
-        state = seedState();
-        save(true);
+          var raw=localStorage.getItem(STORE_KEY);
+          if(raw!==null){legacy=JSON.parse(raw);if(!validMemory(legacy))throw Error("Bộ nhớ phiên bản cũ không hợp lệ");}
+          var p=newProject(legacy?"Truyện hiện tại":"Truyện chưa đặt tên",legacy||emptyStory());
+          library={version:1,activeId:p.id,stories:[p]};state=p.memory;
+          writeLibrary(library);
+        }catch(e){
+          storageLocked=true;
+          if(!library){var fallback=newProject("Bộ nhớ tạm",validMemory(legacy)?legacy:emptyStory());library={version:1,activeId:fallback.id,stories:[fallback]};state=fallback.memory;}
+          document.getElementById("saveState").textContent="Không thể đọc hoặc lưu thư viện. Dữ liệu cũ không bị ghi đè.";
+          document.getElementById("saveState").style.color="#a32c26";
+        }
+      }
+      function captureDraft(){
+        return {title:document.getElementById("passageTitle").value,text:document.getElementById("passageText").value,reanalysisId:reanalysisId};
+      }
+      function currentLibrary(nextMemory){
+        return {version:1,activeId:library.activeId,stories:library.stories.map(function(p){
+          return p.id===library.activeId?Object.assign({},p,{memory:nextMemory||state,draft:captureDraft()}):p;
+        })};
       }
       function save(silent){
-        state.savedAt = Date.now();
-        try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
-        var el = document.getElementById("saveState");
-        if(el && !silent){
-          el.textContent = "Đã lưu trên máy này lúc " + new Date(state.savedAt).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
-        } else if(el){
-          el.textContent = "Dữ liệu lưu trong trình duyệt này — xuất JSON để sao lưu";
-        }
+        state.savedAt=Date.now();
+        var el=document.getElementById("saveState");
+        try{writeLibrary(currentLibrary());el.textContent=silent?"Dữ liệu lưu trong trình duyệt này — xuất JSON để sao lưu":"Đã lưu trên máy này lúc "+new Date(state.savedAt).toLocaleTimeString("vi-VN");return true;}
+        catch(e){el.textContent="Chưa lưu được: "+e.message;aiNotice(el.textContent,false);return false;}
+      }
+      function persistDraft(){
+        clearTimeout(draftTimer);draftTimer=null;
+        try{writeLibrary(currentLibrary());return true;}
+        catch(e){document.getElementById("saveState").textContent="Bản nháp chưa lưu: "+e.message;return false;}
+      }
+      function scheduleDraft(){clearTimeout(draftTimer);draftTimer=setTimeout(persistDraft,350);}
+      function renderProjects(){
+        var el=document.getElementById("storySelect");
+        el.innerHTML=library.stories.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+p.memory.entities.length+' thẻ)</option>';}).join("");
+        el.value=library.activeId;el.disabled=aiBusy;
+        document.getElementById("storyActiveName").textContent=activeProject().name;
+        document.getElementById("storyTotal").textContent=library.stories.length+" truyện";
+        document.getElementById("deleteStory").disabled=library.stories.length<2||aiBusy;
+      }
+      function activateProject(next){
+        clearTimeout(draftTimer);draftTimer=null;
+        writeLibrary(next);state=activeProject().memory;storyGeneration++;
+        closeModal();closeDrawer(false);
+        currentTab="all";queueFilter="pending";queueSearch="";cardSearch="";queuePage=cardPage=sourcePage=archivePage=0;
+        document.getElementById("queueFilter").value="pending";document.getElementById("queueSearch").value="";document.getElementById("cardSearch").value="";
+        ["askInput","newCardName","txtFile","importFile"].forEach(function(id){document.getElementById(id).value="";});
+        document.getElementById("newCardType").value="nhan-vat";
+        var answer=document.getElementById("answer");answer.innerHTML="";answer.classList.remove("show");
+        var notice=document.getElementById("analyzeNotice");notice.textContent="";notice.innerHTML="";notice.className="notice";
+        document.getElementById("sourceShelf").open=false;
+        var draft=activeProject().draft||{};
+        document.getElementById("passageTitle").value=draft.title||"";
+        document.getElementById("passageText").value=draft.text||"";
+        setReanalysis(draft.reanalysisId&&byId(state.passages,draft.reanalysisId)?draft.reanalysisId:null);
+        switchView("write");renderAll();
+        document.getElementById("saveState").textContent="Đã lưu trên máy này";
+      }
+      function projectError(e){var msg="Không thể thao tác với truyện: "+e.message;aiNotice(msg,false);renderProjects();if(modalBack.classList.contains("show")){var box=document.getElementById("modalBody"),error=document.getElementById("projectOperationError");if(!error){error=document.createElement("p");error.id="projectOperationError";error.setAttribute("role","alert");error.style.color="#a32c26";box.appendChild(error);}error.textContent=msg;}}
+      function switchProject(id){
+        if(id===library.activeId)return;
+        if(aiBusy){aiNotice("Đợi AI phân tích xong trước khi chuyển truyện.",false);renderProjects();return;}
+        if(!byId(library.stories,id))return;
+        try{var next=currentLibrary();next.activeId=id;activateProject(next);}catch(e){projectError(e);}
+      }
+      function projectNameAvailable(name,except){
+        return !!name&&name.length<=120&&!library.stories.some(function(p){return p.id!==except&&norm(p.name)===norm(name);});
+      }
+      function uniqueProjectName(base){
+        base=(String(base||"Truyện nhập từ JSON").trim()||"Truyện nhập từ JSON").slice(0,110);
+        var name=base,i=2;while(!projectNameAvailable(name,null))name=base+" ("+(i++)+")";return name;
+      }
+      function createProject(name,memory){
+        if(aiBusy){aiNotice("Đợi AI phân tích xong trước khi tạo truyện.",false);return false;}
+        try{var next=currentLibrary(),p=newProject(name,memory);next.stories.push(p);next.activeId=p.id;activateProject(next);aiNotice("Đã mở truyện “"+p.name+"”. Các truyện khác vẫn nguyên vẹn.",true);return true;}
+        catch(e){projectError(e);return false;}
+      }
+      function projectNameModal(rename){
+        if(aiBusy){aiNotice("Đợi AI phân tích xong trước khi thao tác.",false);return;}
+        var p=activeProject();
+        openModal(rename?"Đổi tên truyện":"Tạo truyện mới",
+          '<p>'+(rename?"Chỉ đổi tên hiển thị, không chỉnh sửa canon.":"Tạo bộ nhớ độc lập. Truyện đang mở và bản nháp sẽ được giữ nguyên.")+'</p><label class="f" for="projectNameEdit">Tên truyện</label><input id="projectNameEdit" type="text" maxlength="120" value="'+esc(rename?p.name:"")+'" placeholder="Ví dụ: Sóng dữ Oaken" autocomplete="off"><p id="projectNameError" role="alert" style="color:#a32c26"></p>',
+          [{label:"Hủy",cls:"ghost"},{label:rename?"Lưu tên":"Tạo truyện",keep:true,fn:function(){
+            var name=document.getElementById("projectNameEdit").value.trim();
+            if(!projectNameAvailable(name,rename?p.id:null)){document.getElementById("projectNameError").textContent="Nhập tên từ 1 đến 120 ký tự, không trùng tên truyện khác.";return;}
+            if(aiBusy||p.id!==library.activeId){closeModal();return;}
+            if(rename){try{var next=currentLibrary();next.stories=next.stories.map(function(x){return x.id===p.id?Object.assign({},x,{name:name}):x;});writeLibrary(next);renderProjects();closeModal();}catch(e){projectError(e);}}
+            else createProject(name);
+          }}]);
+      }
+      function confirmDeleteProject(){
+        if(aiBusy||library.stories.length<2)return;
+        var p=activeProject(),id=p.id;
+        openModal("Xóa truyện “"+p.name+"”?",'<p>Xóa vĩnh viễn chỉ truyện này, gồm '+p.memory.passages.length+' đoạn, '+p.memory.entities.length+' thẻ, canon, lịch sử và bản nháp. Không ảnh hưởng truyện khác. Hãy sao lưu JSON trước.</p><label class="f" for="deleteStoryConfirm">Nhập tên truyện để xác nhận</label><input id="deleteStoryConfirm" autocomplete="off"><p id="deleteStoryError" role="alert" style="color:#a32c26"></p>',
+          [{label:"Hủy",cls:"ghost"},{label:"Xuất JSON",keep:true,fn:exportMemory},{label:"Xóa vĩnh viễn",cls:"danger",keep:true,fn:function(){
+            if(document.getElementById("deleteStoryConfirm").value!==p.name){document.getElementById("deleteStoryError").textContent="Tên truyện chưa khớp.";return;}
+            if(aiBusy||library.activeId!==id||library.stories.length<2)return;
+            try{var next=currentLibrary();next.stories=next.stories.filter(function(x){return x.id!==id;});next.activeId=next.stories[0].id;activateProject(next);aiNotice("Đã xóa truyện đã chọn. Các truyện còn lại không thay đổi.",true);}
+            catch(e){projectError(e);}
+          }}]);
       }
 
       /* ---------- modal ---------- */
@@ -843,7 +965,7 @@
         }).join("");
       }
       function renderAll(){
-        renderStats(); renderBanner(); renderQueue(); renderTabs(); renderCards(); renderPassages(); renderChips(); renderWriteSummary(); renderDrawer();
+        renderProjects(); renderStats(); renderBanner(); renderQueue(); renderTabs(); renderCards(); renderPassages(); renderChips(); renderWriteSummary(); renderDrawer();
       }
 
       /* ---------- nhận diện tên viết hoa (bộ lọc chống nhiễu) ---------- */
@@ -1090,7 +1212,7 @@
       }
       function commitMemory(next){
         next.savedAt=Date.now();
-        localStorage.setItem(STORE_KEY,JSON.stringify(next));
+        writeLibrary(currentLibrary(next));
         state=next;renderAll();
         document.getElementById("saveState").textContent="Đã lưu trên máy này lúc "+new Date(next.savedAt).toLocaleTimeString("vi-VN");
       }
@@ -1951,9 +2073,9 @@
               }}
             ]);
         }
-        else if(act==="new-story"||act==="clear-all"){
-          confirmNewStory();
-        }
+        else if(act==="new-story"||act==="clear-all"){projectNameModal(false);}
+        else if(act==="rename-story"){projectNameModal(true);}
+        else if(act==="delete-story"){confirmDeleteProject();}
         else if(act==="export"){
           exportMemory();
         }
@@ -1965,61 +2087,22 @@
         return {version:3,seeded:true,savedAt:Date.now(),passages:[],entities:[],archivedPassages:[],aiQuarantine:[]};
       }
       function exportMemory(){
-        var blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+        var blob=new Blob([JSON.stringify(Object.assign({},state,{storyName:activeProject().name,storyDraft:captureDraft()}),null,2)],{type:"application/json"});
         var a=document.createElement("a");
         a.href=URL.createObjectURL(blob);
-        a.download="inkforge-bo-nho.json";
+        a.download="inkforge-"+activeProject().name.replace(/[^\p{L}\p{N}_-]+/gu,"-").slice(0,80)+".json";
         document.body.appendChild(a);a.click();a.remove();
         setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
       }
-      function confirmNewStory(){
-        if(aiBusy){
-          aiNotice("AI đang phân tích. Hãy đợi hoàn tất trước khi tạo truyện mới.",false);
-          return;
-        }
-        var snapshot=JSON.stringify(state);
-        var total=state.entities.reduce(function(n,e){return n+e.details.length;},0);
-        openModal("Bắt đầu truyện mới?",
-          '<p>Thao tác này sẽ xóa toàn bộ bộ nhớ tác phẩm hiện tại: <strong>'+state.passages.length+' đoạn đang dùng, '+(state.archivedPassages||[]).length+' bản nguồn cũ, '+state.entities.length+' thẻ và '+total+' chi tiết</strong>, kể cả canon đã xác nhận, lịch sử và dữ liệu cách ly. Nội dung đang nhập nhưng chưa lưu cũng sẽ được xóa.</p>'+
-          '<p><strong>Hãy xuất JSON sao lưu trước</strong> nếu muốn quay lại truyện cũ. API key, nhà cung cấp và model sẽ được giữ nguyên. Không thể hoàn tác nếu không có bản sao lưu.</p>',
-          [
-            {label:"Hủy",cls:"ghost"},
-            {label:"Xuất JSON sao lưu",cls:"ghost",keep:true,fn:exportMemory},
-            {label:"Xác nhận truyện mới",cls:"danger",fn:function(){
-              if(aiBusy||JSON.stringify(state)!==snapshot){
-                aiNotice("Bộ nhớ đã thay đổi hoặc AI đang chạy. Hãy mở lại Truyện mới để xác nhận.",false);return;
-              }
-              try{
-                // Ghi trạng thái trống hợp lệ trước khi thay giao diện; load() sẽ không nạp lại mẫu khi tải trang.
-                commitMemory(emptyStory());
-                storyGeneration++;
-                currentTab="all";queueFilter="pending";queueSearch="";cardSearch="";queuePage=cardPage=sourcePage=archivePage=0;
-                document.getElementById("queueFilter").value="pending";document.getElementById("queueSearch").value="";document.getElementById("cardSearch").value="";
-                switchView("write");setReanalysis(null);document.getElementById("sourceShelf").open=false;
-                ["passageTitle","passageText","askInput","newCardName","txtFile","importFile"].forEach(function(id){
-                  document.getElementById(id).value="";
-                });
-                document.getElementById("newCardType").value="nhan-vat";
-                var answer=document.getElementById("answer");answer.innerHTML="";answer.classList.remove("show");
-                renderAll();
-                aiNotice("Đã tạo truyện mới. Bộ nhớ trống — API key và cấu hình AI vẫn được giữ nguyên.",true);
-                document.getElementById("passageText").scrollIntoView({behavior:"smooth",block:"center"});
-              }catch(e){
-                aiNotice("Không thể tạo truyện mới: "+e.message+". Kiểm tra bộ nhớ trình duyệt rồi thử lại.",false);
-              }
-            }}
-          ]);
-      }
-
       function loadForReanalysis(p){
         if(!byId(state.passages,p.id))return;
         switchView("write");
         document.getElementById("passageText").value=p.text;
         document.getElementById("passageTitle").value=p.title;
-        setReanalysis(p.id);
+        setReanalysis(p.id);persistDraft();
         document.getElementById("analyzeForm").scrollIntoView({behavior:"smooth"});
       }
-      document.getElementById("cancelReanalysis").addEventListener("click",function(){if(!aiBusy)setReanalysis(null);});
+      document.getElementById("cancelReanalysis").addEventListener("click",function(){if(!aiBusy){setReanalysis(null);persistDraft();}});
       function showCleanup(removeRule){
         var snapshot=JSON.stringify(state),next=JSON.parse(snapshot),r=cleanupMemory(next,removeRule);
         var safe=state.entities.reduce(function(t,e){return t+e.details.filter(protectedDetail).length;},0);
@@ -2084,27 +2167,27 @@
           switchView("settings");document.getElementById("geminiGuide").open=true;return;
         }
         if(!saveAISettings()){aiNotice("Không lưu được API key. Kiểm tra localStorage rồi thử lại.",false);return;}
-        var payload=aiContext(source,state), snapshot=JSON.stringify(state), selectedId=reanalysisId;
+        var payload=aiContext(source,state), snapshot=JSON.stringify(state), selectedId=reanalysisId, requestProject=library.activeId, requestGeneration=storyGeneration;
         var sourceTitle=titleEl.value;
         if(!title)title="Đoạn "+(state.passages.length+1)+" — "+fmtDate(Date.now());
-        aiBusy=true;
+        aiBusy=true;renderProjects();
         var button=document.getElementById("analyzeAI"),rule=document.getElementById("analyzeRule");
         button.disabled=true;rule.disabled=true;button.textContent="Đang phân tích…";
         aiNotice("Đang gửi đoạn truyện và canon liên quan đến "+(provider==="gemini"?"Gemini":"OpenAI")+". Không đóng trang.",true);
         try{
           var raw=await requestAI(config,payload);
           var validated=validateAI(raw,source,payload.known_entities);
-          if(JSON.stringify(state)!==snapshot)throw new Error("Bộ nhớ đã thay đổi trong lúc chờ AI. Hãy thử lại để tránh ghi đè dữ liệu mới.");
+          if(requestProject!==library.activeId||requestGeneration!==storyGeneration||JSON.stringify(state)!==snapshot)throw new Error("Bộ nhớ đã thay đổi trong lúc chờ AI. Hãy thử lại để tránh ghi đè dữ liệu mới.");
           var next=JSON.parse(snapshot);
           var r=applyAI(next,title,source,validated,provider,config.model,selectedId);
           commitMemory(next);setReanalysis(null);
           document.getElementById("aiStatus").textContent="Đã kết nối và nhận phản hồi từ "+(provider==="gemini"?"Gemini":"OpenAI")+".";
           aiNotice((r.replaced?"Đã phân tích lại, thay "+r.removed+" đề xuất cũ. ":"AI đã lưu đoạn truyện mới. ")+r.names.length+" thực thể ("+r.names.join(", ")+"), "+r.createdCards+" thẻ mới, "+r.newDetails+" chi tiết chờ xác nhận. Cách ly "+r.quarantined+" bản ghi không hợp lệ. "+(r.quarantined?"Có thể xem bản ghi cách ly trong JSON sao lưu (aiQuarantine). ":"")+"Không tự xác nhận canon.",true);
-          if(sourceEl.value===source&&titleEl.value===sourceTitle){sourceEl.value="";titleEl.value="";}
+          if(sourceEl.value===source&&titleEl.value===sourceTitle){sourceEl.value="";titleEl.value="";}persistDraft();
           // Kết quả hiển thị tại tab Viết; không tự nhảy sang tab duyệt.
         }catch(e){
           aiNotice("Phân tích AI thất bại: "+(e.name==="QuotaExceededError"?"Bộ nhớ trình duyệt đầy. Hãy xuất JSON sao lưu hoặc giải phóng dung lượng.":e.message)+" Đoạn truyện vẫn được giữ; có thể thử lại hoặc dùng bộ lọc luật.",false);
-        }finally{aiBusy=false;button.disabled=false;rule.disabled=false;button.textContent="Phân tích bằng AI";}
+        }finally{aiBusy=false;button.disabled=false;rule.disabled=false;button.textContent="Phân tích bằng AI";renderProjects();}
       });
 
       /* ---------- biểu mẫu ---------- */
@@ -2129,7 +2212,7 @@
           ", tạo <strong>" + r.createdCards + " thẻ mới</strong> và <strong>" + r.newDetails + " chi tiết chờ xác nhận</strong> ở mục Canon Control. " +
           "Chi tiết nào sai, bạn sửa hoặc xóa ngay tại thẻ.";
         document.getElementById("passageText").value = "";
-        document.getElementById("passageTitle").value = "";
+        document.getElementById("passageTitle").value = "";persistDraft();
         // Kết quả hiển thị tại tab Viết.
       });
 
@@ -2142,7 +2225,7 @@
           document.getElementById("passageText").value = String(reader.result || "");
           if(!document.getElementById("passageTitle").value){
             document.getElementById("passageTitle").value = file.name.replace(/\.txt$/i,"");
-          }
+          }persistDraft();
         };
         reader.readAsText(file);
         ev.target.value = "";
@@ -2192,23 +2275,28 @@
           if(generation!==storyGeneration)return;
           var data;
           try{ data = JSON.parse(String(reader.result || "")); }catch(e){ data = null; }
-          if(!data || !Array.isArray(data.passages) || !Array.isArray(data.entities)){
-            openModal("File không đúng định dạng",
-              "<p>File này không phải bản sao lưu của InkForge. Hãy chọn file JSON đã xuất từ InkForge.</p>",
-              [{label:"Đã hiểu", cls:""}]);
-            return;
+          if(!validMemory(data)){
+            openModal("File không đúng định dạng","<p>Chọn JSON bộ nhớ được xuất từ InkForge.</p>",[{label:"Đóng"}]);return;
           }
-          openModal("Nhập bộ nhớ từ file?",
-            "<p>File chứa <strong>" + data.passages.length + " đoạn truyện</strong> và <strong>" + data.entities.length + " thẻ</strong>. " +
-            "Dữ liệu hiện tại trong trình duyệt sẽ bị thay thế hoàn toàn.</p>",
-            [
-              {label:"Hủy", cls:"ghost"},
-              {label:"Nhập và thay thế", cls:"", fn:function(){
-                state = data; state.seeded = true; setReanalysis(null);
-                document.getElementById("answer").classList.remove("show");
-                save(); renderAll();
-              }}
-            ]);
+          if(aiBusy){aiNotice("Đợi AI phân tích xong trước khi nhập JSON.",false);return;}
+          var name=uniqueProjectName(data.storyName||file.name.replace(/\.json$/i,"")),projectId=library.activeId;
+          var imported={version:data.version||3,seeded:true,savedAt:data.savedAt||Date.now(),passages:data.passages,entities:data.entities,archivedPassages:data.archivedPassages||[],aiQuarantine:data.aiQuarantine||[]};
+          var d=data.storyDraft||{},draft={title:typeof d.title==="string"?d.title:"",text:typeof d.text==="string"?d.text:"",reanalysisId:typeof d.reanalysisId==="string"?d.reanalysisId:null};
+          openModal("Nhập bộ nhớ từ JSON",'<p>File có <strong>'+imported.passages.length+' đoạn, '+imported.entities.length+' thẻ</strong>. Nên tạo truyện độc lập để tránh trộn canon.</p><p>Truyện mới: <strong>'+esc(name)+'</strong>.</p><p>Nếu thay thế, chỉ bộ nhớ truyện “'+esc(activeProject().name)+'” bị thay đổi.</p>',[
+            {label:"Hủy",cls:"ghost"},
+            {label:"Thay thế truyện đang mở",cls:"danger",keep:true,fn:function(){
+              if(aiBusy||library.activeId!==projectId)return;
+              openModal("Xác nhận thay thế?",'<p>Toàn bộ bộ nhớ và bản nháp của “'+esc(activeProject().name)+'” sẽ bị thay thế; các truyện khác không đổi. Hãy sao lưu trước.</p>',[
+                {label:"Hủy",cls:"ghost"},{label:"Xuất JSON",keep:true,fn:exportMemory},{label:"Thay thế",cls:"danger",keep:true,fn:function(){
+                  if(aiBusy||library.activeId!==projectId)return;
+                  try{var next=currentLibrary(imported);next.stories=next.stories.map(function(p){return p.id===projectId?Object.assign({},p,{draft:draft}):p;});activateProject(next);aiNotice("Đã nhập bộ nhớ vào truyện đang mở.",true);}catch(e){projectError(e);}
+                }}]);
+            }},
+            {label:"Tạo truyện từ JSON",keep:true,fn:function(){
+              if(aiBusy||library.activeId!==projectId)return;
+              try{var next=currentLibrary(),p=newProject(name,imported,draft);next.stories.push(p);next.activeId=p.id;activateProject(next);aiNotice("Đã nhập thành truyện riêng.",true);}catch(e){projectError(e);}
+            }}
+          ]);
         };
         reader.readAsText(file);
       });
@@ -2220,10 +2308,16 @@
       document.addEventListener("keydown",function(ev){
         if(ev.key==="Escape"&&drawerKind&&!modalBack.classList.contains("show"))closeDrawer();
       });
+      document.getElementById("storySelect").addEventListener("change",function(){switchProject(this.value);});
+      ["passageTitle","passageText"].forEach(function(id){document.getElementById(id).addEventListener("input",scheduleDraft);});
+      if(window.addEventListener)window.addEventListener("pagehide",function(){if(draftTimer!==null)persistDraft();});
       /* ---------- khởi động ---------- */
       load();
       loadAISettings();
-      setReanalysis(null);
+      var initialDraft=activeProject().draft||{};
+      document.getElementById("passageTitle").value=initialDraft.title||"";
+      document.getElementById("passageText").value=initialDraft.text||"";
+      setReanalysis(initialDraft.reanalysisId&&byId(state.passages,initialDraft.reanalysisId)?initialDraft.reanalysisId:null);
       renderAll();
       switchView("write",false);
     })();
