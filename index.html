@@ -627,69 +627,94 @@
         renderStats(); renderBanner(); renderQueue(); renderTabs(); renderCards(); renderPassages(); renderChips();
       }
 
-      /* ---------- nhận diện tên viết hoa ---------- */
-      var STOPWORDS = {};
-      ("hai một nhưng và khi trong sau trước rồi bỗng chợt ngay lúc người anh chị ông bà cô cậu nó hắn tôi bạn chúng họ đây đó này ngày đêm sáng chiều tối nếu vì để còn cũng đã đang sẽ không có là ở tại đến về từ với cho của thì mà hay hoặc nên rất quá lắm thôi vậy thế sao đâu ai gì nào bao mấy mọi mỗi các những trên dưới giữa ngoài cạnh bên theo như bởi vì nên dù tuy rằng là một cái con chiếc lần hồi phen lượt trận cuộc việc điều chuyện chỗ nơi phía hướng đường trời đất biển sông núi rừng thành phố làng quê nhà cửa phòng bàn ghế").split(" ").forEach(function(w){ STOPWORDS[w]=true; });
-      var PLACE_PREP = {"ở":1,"tại":1,"đến":1,"gần":1,"sang":1,"về":1};
-
+      /* ---------- nhận diện tên viết hoa (bộ lọc chống nhiễu) ---------- */
+      var STOPWORDS = Object.create(null);
+      ("hai một nhưng và khi trong sau trước rồi bỗng chợt ngay lúc người anh chị ông bà cô cậu nó hắn tôi bạn chúng họ đây đó này ngày đêm sáng chiều tối nếu vì để còn cũng đã đang sẽ không có là ở tại đến về từ với cho của thì mà hay hoặc nên rất quá lắm thôi vậy thế sao đâu ai gì nào bao mấy mọi mỗi các những trên dưới giữa ngoài cạnh bên theo như bởi dù tuy rằng cái con chiếc lần hồi phen lượt trận cuộc việc điều chuyện chỗ nơi phía hướng đường trời đất biển sông núi rừng thành phố làng quê nhà cửa phòng bàn ghế buổi nhìn quán thấy nghe nói hỏi đáp cười khóc bước chạy đứng ngồi đi lại quay trở mở đóng kéo đẩy đưa lấy đặt giữ bưng mang rời dừng gọi nghĩ nhớ biết hiểu tưởng tin chờ đợi bây giờ hôm nay qua mai kia vừa mới cuối đầu tiếp tục đột nhiên bất ngờ lặng im thật thực sự tất cả chẳng chưa liền lập tức đồng thời riêng chỉ chính tự mình nàng chàng gã y tao mày tớ em bác chú dì cụ quý ngài thưa vâng dạ ừ à ồ ôi xin hãy đừng chớ vậy đúng sai tốt xấu lạnh nóng gió mưa nắng ánh tiếng âm thanh cánh tay chân mắt mặt lòng tim chiếc từng hết toàn bộ khoảng gần xa hơn kém ít nhiều lớn nhỏ lâu nhanh chậm giữa cuối bên dưới trên tòa quận huyện tỉnh nước quốc gia tổ chức hội nhóm đội").split(" ").forEach(function(w){ STOPWORDS[w]=true; });
+      // Các âm tiết này cũng là tên Việt phổ biến; không chặn tuyệt đối.
+      ["mai","hội","thanh","ánh"].forEach(function(w){delete STOPWORDS[w];});
+      var PLACE_PREP = {"ở":1,"tại":1,"đến":1,"gần":1,"sang":1,"về":1,"qua":1,"từ":1};
+      function storySentences(text){
+        var re = /[^.!?…\r\n]+(?:[.!?…]+)?/gu, out = [], m;
+        while((m=re.exec(text))!==null){
+          if(m[0].trim()) out.push({text:m[0].trim(), index:m.index, end:m.index+m[0].length});
+        }
+        return out;
+      }
+      function escapeRegex(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+      function nameMentions(text,name){
+        if(!name.trim()) return [];
+        var pattern = name.trim().split(/\s+/u).map(escapeRegex).join("\\s+");
+        var re = new RegExp("(^|[^\\p{L}\\p{M}\\p{N}_])("+pattern+")(?=$|[^\\p{L}\\p{M}\\p{N}_])","gu");
+        var out=[], m;
+        while((m=re.exec(text))!==null) out.push({index:m.index+m[1].length,end:m.index+m[0].length});
+        return out;
+      }
       function extractCandidates(text){
-        var tokenRe = /[\p{L}][\p{L}\p{M}'’-]*/gu;
-        var tokens = [], m;
-        while((m = tokenRe.exec(text)) !== null){
-          tokens.push({word:m[0], index:m.index, end:m.index + m[0].length});
-        }
-        function isCap(w){
-          var first = w.charAt(0);
-          return first.toUpperCase() === first && first.toLowerCase() !== first;
-        }
-        // đánh dấu token đầu câu
-        var prevEnd = 0;
-        tokens.forEach(function(t,i){
-          var between = text.slice(prevEnd, t.index);
-          t.sentenceStart = (i===0) || /[.!?…\n]/.test(between);
-          t.prevWord = i>0 ? tokens[i-1].word.toLowerCase() : "";
-          prevEnd = t.end;
-        });
-        // gộp chuỗi token viết hoa liên tiếp thành một tên (Hội Kính, Ba Mập…)
-        var seqs = [], cur = null;
-        tokens.forEach(function(t){
-          if(isCap(t.word) && t.word.length > 1){
-            if(cur && !t.sentenceStart && /^ +$/.test(text.slice(cur.end, t.index))){
-              cur.name += " " + t.word; cur.end = t.end; cur.tokens.push(t);
-            } else {
-              if(cur) seqs.push(cur);
-              cur = {name:t.word, end:t.end, tokens:[t]};
-            }
-          } else {
-            if(cur){ seqs.push(cur); cur = null; }
+        var byName=Object.create(null);
+        storySentences(text).forEach(function(s){
+          var re=/[\p{L}][\p{L}\p{M}'’-]*/gu, tokens=[], m;
+          // Dùng vị trí trên văn bản gốc, kể cả dấu ngoặc kép/đầu dòng.
+          var raw=text.slice(s.index,s.end);
+          while((m=re.exec(raw))!==null) tokens.push({word:m[0],index:s.index+m.index,end:s.index+m.index+m[0].length});
+          for(var i=0;i<tokens.length;i++){
+            var first=tokens[i], key=first.word.normalize("NFC").toLowerCase();
+            if(!/^\p{Lu}/u.test(first.word) || first.word.length<2 || STOPWORDS[key]) continue;
+            var j=i+1;
+            while(j<tokens.length && /^\p{Lu}/u.test(tokens[j].word) &&
+              !STOPWORDS[tokens[j].word.normalize("NFC").toLowerCase()] &&
+              /^[ \t]+$/.test(text.slice(tokens[j-1].end,tokens[j].index))) j++;
+            var name=tokens.slice(i,j).map(function(t){return t.word;}).join(" ");
+            var k=name.normalize("NFC").toLowerCase();
+            var c=byName[k] || (byName[k]={name:name,count:0,midSentence:false,placeHint:false,orgHint:false,firstIndex:first.index,words:j-i});
+            var prefix=text.slice(s.index,first.index);
+            // Tên ghép đứng đầu câu không được tính là giữa câu chỉ vì âm tiết thứ hai.
+            var atStart=i===0 || /[:：]\s*["“‘«–—-]*\s*$/u.test(prefix);
+            c.count++;
+            c.midSentence=c.midSentence || !atStart;
+            var prev=i>0 ? tokens[i-1].word.toLowerCase() : "";
+            c.placeHint=c.placeHint || !!PLACE_PREP[prev] || /(?:thành phố|thị trấn|làng|tỉnh|quận|vương quốc)\s+$/iu.test(prefix);
+            c.orgHint=c.orgHint || /(?:tổ chức|tập đoàn|công ty|phe phái|gia tộc|hội đồng)\s+$/iu.test(prefix);
+            i=j-1;
           }
         });
-        if(cur) seqs.push(cur);
-
-        var byName = {};
-        seqs.forEach(function(s){
-          var key = s.name.toLowerCase();
-          if(s.tokens.length === 1 && STOPWORDS[key]) return;
-          if(!byName[key]){
-            byName[key] = {name:s.name, count:0, midSentence:false, placeHint:false, firstIndex:s.tokens[0].index};
-          }
-          var c = byName[key];
-          c.count++;
-          s.tokens.forEach(function(t){
-            if(!t.sentenceStart) c.midSentence = true;
-            if(PLACE_PREP[t.prevWord]) c.placeHint = true;
+        return Object.keys(byName).map(function(k){return byName[k];})
+          .filter(function(c){ return c.midSentence; })
+          .sort(function(a,b){
+            var score=function(c){return 4+(c.count>=2?2:0)+(c.words>=2?1:0);};
+            return score(b)-score(a) || a.firstIndex-b.firstIndex;
           });
-          if(s.tokens[0].index < c.firstIndex) c.firstIndex = s.tokens[0].index;
-        });
-        return Object.keys(byName).map(function(k){ return byName[k]; })
-          .sort(function(a,b){ return a.firstIndex - b.firstIndex; });
       }
 
-      function sentenceContaining(text, index){
-        var start = Math.max(text.lastIndexOf(".",index), text.lastIndexOf("!",index), text.lastIndexOf("?",index), text.lastIndexOf("\n",index)) + 1;
-        var ends = [text.indexOf(".",index), text.indexOf("!",index), text.indexOf("?",index), text.indexOf("\n",index)].filter(function(x){ return x !== -1; });
-        var end = ends.length ? Math.min.apply(null, ends) + 1 : text.length;
-        return text.slice(start, end).trim();
+      function sentenceContaining(text,index){
+        var sentences=storySentences(text);
+        for(var i=0;i<sentences.length;i++) if(index>=sentences[i].index && index<sentences[i].end) return sentences[i].text;
+        return "";
+      }
+
+      // Bảo thủ: một câu chứa phủ định/giả định/kế hoạch không được coi là hành động đã xảy ra.
+      function sentenceMode(text){
+        var t=" "+text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim()+" ";
+        if(/ (?:nếu|giả sử|giả như|giả định|giá như|ước gì|trong trường hợp|lỡ như|ví như) /.test(t)) return "hypothetical";
+        if(/ (?:không|chẳng|chưa|đừng|chớ|phủ nhận|không hề) /.test(t)) return "negated";
+        if(/ (?:sẽ|sắp|định|dự định|mong|muốn|kế hoạch|mơ thấy|tưởng tượng|có lẽ|có thể|nghe đồn|tin đồn|nghi ngờ) /.test(t)) return "uncertain";
+        return "asserted";
+      }
+      var RELATION_BRIDGE=/^(?:(?:đã|đang|từng|vừa|liền|lại|thường|rất|luôn)\s+)*(?:gặp(?:\s+gỡ)?|quen(?:\s+biết)?|yêu(?:\s+thương)?|ghét|giúp(?:\s+đỡ)?|cứu|bảo vệ|phản bội|tin tưởng|thù ghét|hợp tác với|kết hôn với|tranh luận với|nói chuyện với|đối đầu với|tấn công|giết|là (?:cha|mẹ|anh|chị|em|con|bạn|vợ|chồng|thầy|trò|đồng đội|kẻ thù)(?: ruột)? của)\s*$/iu;
+      var RELATION_SHARED=/^\s*(?:là|từng là)\s+(?:bạn(?: thân)?|anh em|chị em|đồng đội|vợ chồng|kẻ thù|đối thủ)(?=$|[^\p{L}\p{M}])/iu;
+      function relationEvidence(sentence,a,b){
+        if(sentenceMode(sentence)!=="asserted") return false;
+        var aa=nameMentions(sentence,a), bb=nameMentions(sentence,b);
+        return aa.some(function(x){return bb.some(function(y){
+          var left=x.index<y.index?x:y, right=left===x?y:x;
+          if(left.end>right.index) return false;
+          var bridge=sentence.slice(left.end,right.index).trim();
+          return RELATION_BRIDGE.test(bridge) ||
+            (/^và$/iu.test(bridge) && RELATION_SHARED.test(sentence.slice(right.end)));
+        });});
+      }
+      function hasAction(sentence){
+        // Không tự tạo sự kiện chỉ vì có tên hoặc một câu miêu tả.
+        return /(?:^|[^\p{L}\p{M}])(?:gặp|tranh luận|thảo luận|đến|rời|chạy|bước|đi|đặt|nhặt|trao|đưa|nhường|mở|đóng|tấn công|giết|cứu|đánh|bắt|chết|trốn|thâm nhập|phá hủy|xuất hiện|nói|hỏi|đáp|ký|tuyên bố|chiếm)(?=$|[^\p{L}\p{M}])/iu.test(sentence);
       }
 
       function addDetail(entity, category, text, status, sourceId){
@@ -699,77 +724,161 @@
         return true;
       }
 
-      function analyzePassage(title, text){
+      function analyzePassage(title, text, testState){
+        // testState chỉ dùng cho kiểm thử cô lập, không đụng tới localStorage.
+        var target = testState || state;
         var passage = {id:uid(), sample:false, createdAt:Date.now(), title:title, text:text};
-        state.passages.push(passage);
-
+        target.passages.push(passage);
         var candidates = extractCandidates(text);
+        var sentences = storySentences(text);
         var touched = [], createdCards = 0, newDetails = 0;
 
         candidates.forEach(function(c){
           var entity = null;
-          state.entities.forEach(function(e){ if(norm(e.name) === norm(c.name)) entity = e; });
+          target.entities.forEach(function(e){ if(norm(e.name) === norm(c.name) && e.type !== "su-kien") entity = e; });
           if(!entity){
             entity = {
               id:uid(), sample:false, createdAt:Date.now(), name:c.name,
-              type: c.placeHint ? "dia-diem" : "nhan-vat",
+              type: c.orgHint ? "to-chuc" : c.placeHint ? "dia-diem" : "nhan-vat",
               passageIds:[], details:[]
             };
-            state.entities.push(entity);
+            target.entities.push(entity);
             createdCards++;
             var ctx = sentenceContaining(text, c.firstIndex);
-            if(addDetail(entity, "Ngữ cảnh xuất hiện", ctx, c.midSentence ? "inferred" : "uncertain", passage.id)) newDetails++;
-            if(!c.midSentence){
-              if(addDetail(entity, "Khác", "Tên chỉ xuất hiện ở đầu câu — cần xác minh đây có đúng là tên riêng không.", "uncertain", passage.id)) newDetails++;
-            }
+            var mode = sentenceMode(ctx);
+            var category = mode==="hypothetical" ? "Giả định" : "Ngữ cảnh xuất hiện";
+            if(addDetail(entity, category, ctx, mode==="asserted" && (c.count>=2 || c.words>=2) ? "inferred" : "uncertain", passage.id)) newDetails++;
           }
           if(entity.passageIds.indexOf(passage.id) === -1) entity.passageIds.push(passage.id);
           touched.push({entity:entity, candidate:c});
         });
 
-        // thẻ đã có sẵn nhưng không bị nhận diện (tên có chữ thường) vẫn liên kết nếu xuất hiện trong đoạn
-        state.entities.forEach(function(e){
-          if(e.passageIds.indexOf(passage.id) !== -1) return;
-          if(norm(text).indexOf(norm(e.name)) !== -1 && e.type !== "su-kien"){
+        // Tên đã có không cần tạo thẻ mới. Đối chiếu nguyên tên, không khớp chuỗi con.
+        target.entities.forEach(function(e){
+          if(e.passageIds.indexOf(passage.id)!==-1 || e.type==="su-kien") return;
+          // Không tiếp tục sinh liên kết cho thẻ nhiễu cũ chưa được tác giả xác nhận.
+          if(STOPWORDS[norm(e.name)] && e.details.length && !e.details.some(function(d){return d.status==="confirmed" || !d.sourceId;})) return;
+          if(nameMentions(text,e.name).length){
             e.passageIds.push(passage.id);
-            touched.push({entity:e, candidate:null});
+            touched.push({entity:e,candidate:null});
           }
         });
 
-        // quan hệ xuất hiện cùng nhau (chỉ cặp nhân vật, tránh tràn khi quá đông)
-        var chars = touched.filter(function(t){ return t.entity.type === "nhan-vat"; });
-        if(chars.length >= 2 && chars.length <= 6){
-          chars.forEach(function(t){
-            chars.forEach(function(o){
-              if(o.entity.id === t.entity.id) return;
-              var txt = "Xuất hiện cùng " + o.entity.name + " trong cùng đoạn truyện — quan hệ cần xác minh thêm.";
-              if(addDetail(t.entity, "Quan hệ", txt, "uncertain", passage.id)) newDetails++;
-            });
-          });
-        }
-        // nhân vật gắn với địa điểm/bối cảnh trong cùng đoạn
-        var places = touched.filter(function(t){ return t.entity.type === "dia-diem" || t.entity.type === "boi-canh"; });
-        chars.forEach(function(t){
+        var chars=touched.filter(function(t){return t.entity.type==="nhan-vat";});
+        var places=touched.filter(function(t){return t.entity.type==="dia-diem" || t.entity.type==="boi-canh";});
+        // Chỉ xét các tên thực sự cùng có mặt trong từng câu, không ghép chéo cả đoạn.
+        sentences.forEach(function(s){
+          var mode=sentenceMode(s.text);
+          var present=chars.filter(function(t){return nameMentions(s.text,t.entity.name).length;});
+          if(mode==="hypothetical"){
+            // Nếu ngữ cảnh của thẻ mới đã ghi giả định thì không tạo thêm bản sao.
+            if(present.length && !present.some(function(t){return t.entity.details.some(function(d){return d.category==="Giả định" && d.text===s.text && d.sourceId===passage.id;});})){
+              if(addDetail(present[0].entity,"Giả định",s.text,"uncertain",passage.id)) newDetails++;
+            }
+          }
+          if(mode!=="asserted") return;
+          for(var i=0;i<present.length;i++){
+            for(var j=i+1;j<present.length;j++){
+              var a=present[i].entity, b=present[j].entity;
+              if(relationEvidence(s.text,a.name,b.name)){
+                // Một bằng chứng cho mỗi cặp (không nhân đôi chiều), giữ nguyên câu nguồn.
+                var forward="Với "+b.name+": "+s.text, reverse="Với "+a.name+": "+s.text;
+                var already=a.details.some(function(d){return d.category==="Quan hệ" && d.text===forward;}) || b.details.some(function(d){return d.category==="Quan hệ" && d.text===reverse;});
+                if(!already && addDetail(a,"Quan hệ",forward,"inferred",passage.id)) newDetails++;
+              }
+            }
+          }
           places.forEach(function(p){
-            var txt = "Xuất hiện tại / liên quan đến " + p.entity.name + " trong đoạn này.";
-            if(addDetail(t.entity, "Địa điểm liên quan", txt, "inferred", passage.id)) newDetails++;
+            var mentions=nameMentions(s.text,p.entity.name);
+            var placeHere=mentions.some(function(m){
+              return /(?:^|[^\p{L}\p{M}])(?:ở|tại|đến|gần|sang|về|qua|từ)\s+(?:(?:thành phố|thị trấn|làng|tỉnh|quận|vương quốc)\s+)?$/iu.test(s.text.slice(0,m.index));
+            });
+            if(!placeHere) return;
+            present.forEach(function(t){
+              var txt="Liên quan đến "+p.entity.name+" trong câu: "+s.text;
+              if(addDetail(t.entity,"Địa điểm liên quan",txt,"inferred",passage.id)) newDetails++;
+            });
           });
         });
 
-        // thẻ sự kiện trích tự động
-        var firstSentence = sentenceContaining(text, 0);
-        var eventName = firstSentence.length > 68 ? firstSentence.slice(0,68).trim() + "…" : firstSentence;
-        var ev = {id:uid(), sample:false, createdAt:Date.now(), name:eventName, type:"su-kien", passageIds:[passage.id], details:[]};
-        state.entities.push(ev);
-        createdCards++;
-        if(touched.length){
-          if(addDetail(ev, "Diễn biến", "Liên quan: " + touched.map(function(t){ return t.entity.name; }).join(", ") + ".", "inferred", passage.id)) newDetails++;
+        // MVP vẫn tạo tối đa một thẻ sự kiện/đoạn, nhưng chỉ từ câu có hành động và thực thể.
+        // Phủ định, giả định, dự định: giữ trong đoạn nguồn, không tạo sự kiện đã xảy ra.
+        var eventSentence=sentences.find(function(s){
+          return sentenceMode(s.text)==="asserted" && hasAction(s.text) &&
+            chars.some(function(t){return nameMentions(s.text,t.entity.name).length;});
+        });
+        if(eventSentence){
+          var eventName=eventSentence.text.length>68 ? eventSentence.text.slice(0,68).trim()+"…" : eventSentence.text;
+          var eventEntity={id:uid(),sample:false,createdAt:Date.now(),name:eventName,type:"su-kien",passageIds:[passage.id],details:[]};
+          target.entities.push(eventEntity);
+          createdCards++;
+          if(addDetail(eventEntity,"Diễn biến",eventSentence.text,"uncertain",passage.id)) newDetails++;
         }
-        if(addDetail(ev, "Khác", "Sự kiện trích tự động từ đoạn truyện — người viết đặt tên và mô tả lại cho đúng.", "uncertain", passage.id)) newDetails++;
 
-        save(); renderAll();
-        return {names:candidates.map(function(c){return c.name;}), createdCards:createdCards, newDetails:newDetails};
+        if(!testState){save(); renderAll();}
+        return {names:touched.map(function(t){return t.entity.name;}),createdCards:createdCards,newDetails:newDetails};
       }
+
+      /* ---------- tự kiểm thử trong console, không ghi dữ liệu ---------- */
+      function runExtractionTests(){
+        var results=[];
+        function check(name,fn){
+          try{if(!fn()) throw new Error("Kết quả không đúng"); results.push({test:name,pass:true});}
+          catch(e){results.push({test:name,pass:false,error:e.message});}
+        }
+        function run(text,initial){
+          var mem=initial || {version:1,passages:[],entities:[]};
+          var result=analyzePassage("Test",text,mem);
+          return {memory:mem,result:result,entities:mem.entities,details:mem.entities.flatMap(function(e){return e.details;})};
+        }
+        function names(r){return r.result.names.slice().sort().join(",");}
+        function noEvent(r){return !r.entities.some(function(e){return e.type==="su-kien";});}
+        function countRelations(r){return r.details.filter(function(d){return d.category==="Quan hệ";}).length;}
+        var seed=seedState();
+        check("Trời hôm nay rất lạnh: không nhân vật/sự kiện",function(){
+          var r=run("Trời hôm nay rất lạnh.");return names(r)==="" && noEvent(r);
+        });
+        check("Buổi/Nhìn/Quán/Chuyện: không thẻ nhiễu",function(){
+          return names(run("Buổi sáng. Nhìn qua. Quán đã đóng. Chuyện thật lạ. Anh nhìn. Cô đi. Ông đứng. Bà ngồi."))==="";
+        });
+        check("Tên chỉ đứng đầu câu (kể cả lặp/tên ghép)",function(){
+          return names(run("Damon bước đi. Damon ngồi. Nguyễn Văn Nam đứng. Nguyễn Văn Nam cười."))==="";
+        });
+        check("Tên giữa câu, lặp lại và tên nhiều âm tiết",function(){
+          return names(run("Cô gặp Nguyễn Văn Nam. Sau đó Nam gặp Mai. Cô gọi Nguyễn Văn Nam."))==="Mai,Nam,Nguyễn Văn Nam";
+        });
+        check("Lâm không giết Mai: không sự kiện giết hoặc quan hệ",function(){
+          var r=run("Lâm không giết Mai.");return noEvent(r) && countRelations(r)===0;
+        });
+        check("Nếu Mai chết, Lâm sẽ trả thù: giả định, không sự kiện",function(){
+          var r=run("Nếu Mai chết, Lâm sẽ trả thù.");return noEvent(r) && countRelations(r)===0 && r.details.some(function(d){return d.category==="Giả định" && d.status==="uncertain";});
+        });
+        check("Damon/Silas/Oaken/Pacis: đoạn mẫu gốc với dữ liệu mẫu",function(){
+          var r=run(seed.passages[0].text,seed);return names(r)==="Damon,Oaken,Pacis,Silas";
+        });
+        check("Damon/Silas/Oaken/Pacis: bộ nhớ trống, Damon có mặt giữa câu",function(){
+          var r=run("Damon gặp Silas tại một quán rượu ở Oaken. Silas nói chuyện với Damon về tổ chức Pacis.");
+          return names(r)==="Damon,Oaken,Pacis,Silas" && r.entities.some(function(e){return e.name==="Oaken" && e.type==="dia-diem";}) && r.entities.some(function(e){return e.name==="Pacis" && e.type==="to-chuc";});
+        });
+        check("Không ghép quan hệ khác câu hoặc chỉ cùng câu",function(){
+          return countRelations(run("Tôi thấy Lâm. Tôi thấy Mai. Lâm và Mai đứng im."))===0;
+        });
+        check("Quan hệ rõ: chỉ một chi tiết/cặp",function(){
+          return countRelations(run("Tôi gặp Lâm. Tôi thấy Mai. Lâm gặp Mai."))===1;
+        });
+        check("Không nối tên theo chuỗi con, không sửa canon cũ",function(){
+          var mem={version:1,passages:[],entities:[{id:"known",name:"An",type:"nhan-vat",passageIds:[],details:[{category:"Khác",text:"Canon gốc",status:"confirmed",history:[{text:"Bản cũ"}]}]}]};
+          var before=JSON.stringify(mem.entities[0]);run("Tôi gặp Anh.",mem);return JSON.stringify(mem.entities[0])===before;
+        });
+        check("Không có chi tiết mới tự Confirmed",function(){
+          return run("Tôi gặp Lâm. Lâm gặp Mai tại Oaken.").details.every(function(d){return d.status==="inferred" || d.status==="uncertain";});
+        });
+        console.table(results);
+        var passed=results.filter(function(r){return r.pass;}).length;
+        console.log("InkForge: "+passed+"/"+results.length+" test PASS");
+        return {passed:passed,total:results.length,results:results};
+      }
+      window.InkForgeTests=runExtractionTests;
 
       /* ---------- hỏi bộ nhớ ---------- */
       function highlight(text, term){
